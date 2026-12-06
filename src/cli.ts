@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSpec, lintOpenApi, operationLines, serverNotes } from './openapi.ts';
 import { extractRoutes } from './extract/index.ts';
-import { belowCoverage, compare, coverage, hasDrift } from './compare.ts';
+import { belowCoverage, belowDocumented, compare, coverage, hasDrift } from './compare.ts';
 import { applyBaseline, applyIgnore, baselineOf, loadBaseline, readIgnoreFile } from './filter.ts';
 import { textReport, markdownReport, jsonReport, sarifReport, githubReport, readFromCode, appJson } from './report.ts';
 import {
@@ -48,12 +48,16 @@ options:
   --strict               query parameters and status codes that differ between an operation and its
                          handler are always reported; with this they fail the run as well
   --coverage             report the share of the document's operations that have a handler, and of the
-                         status codes they describe that handlers answer, where handlers show them
+                         status codes they describe that handlers answer, where handlers show them; and
+                         the share of the code's routes that the document describes
   --min-coverage <pct>   exit 1 when less than this percent of the operations have a handler, whatever
                          --fail-on says (implies --coverage)
+  --min-documented <pct> exit 1 when less than this percent of the code's routes are in the document,
+                         whatever --fail-on says (implies --coverage)
   --version, --help
 
-exit codes: 0 no drift (or --fail-on none), 1 drift or coverage below --min-coverage, 2 bad usage or an unreadable document`;
+exit codes: 0 no drift (or --fail-on none), 1 drift or coverage below --min-coverage or --min-documented,
+2 bad usage or an unreadable document`;
 
 const VALUE_FLAGS = [
   'spec',
@@ -66,6 +70,7 @@ const VALUE_FLAGS = [
   'ignore-file',
   'baseline',
   'min-coverage',
+  'min-documented',
 ] as const;
 type ValueFlag = (typeof VALUE_FLAGS)[number];
 
@@ -229,11 +234,11 @@ function routes(opts: Options, io: Io): number {
 }
 
 /** `--min-coverage 80` or `80%`: a percentage from 0 to 100. */
-function minCoverage(value: string | undefined): number | undefined {
+function percentage(flag: 'min-coverage' | 'min-documented', value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const m = /^(\d+(?:\.\d+)?)%?$/.exec(value.trim());
   const n = m ? Number(m[1]) : NaN;
-  if (!(n >= 0 && n <= 100)) throw new Error(`--min-coverage ${value}: a percentage from 0 to 100`);
+  if (!(n >= 0 && n <= 100)) throw new Error(`--${flag} ${value}: a percentage from 0 to 100`);
   return n;
 }
 
@@ -250,7 +255,8 @@ function check(opts: Options, io: Io): number {
   const format = oneOf<Format>('format', opts.format, FORMATS, 'text');
   const failOn = oneOf<FailOn>('fail-on', opts['fail-on'], FAIL_ON, 'any');
   const framework = oneOf<Framework | 'auto'>('framework', opts.framework, [...FRAMEWORKS, 'auto'], 'auto');
-  const min = minCoverage(opts['min-coverage']);
+  const min = percentage('min-coverage', opts['min-coverage']);
+  const minDocumented = percentage('min-documented', opts['min-documented']);
 
   const found = extractRoutes(source, { framework, prefix: opts.prefix ?? '' });
   say(found.app, io);
@@ -273,8 +279,11 @@ function check(opts: Options, io: Io): number {
     return 0;
   }
   const result = applyIgnore(opts.baseline ? applyBaseline(compared, loadBaseline(opts.baseline)) : compared, ignore);
-  if (opts.coverage || min !== undefined) {
-    result.coverage = { ...coverage(doc, found.routes, { ignore }), ...(min !== undefined ? { min } : {}) };
+  if (opts.coverage || min !== undefined || minDocumented !== undefined) {
+    const c = coverage(doc, found.routes, { ignore });
+    if (min !== undefined) c.min = min;
+    if (minDocumented !== undefined) c.routes.min = minDocumented;
+    result.coverage = c;
   }
   const strict = opts.strict === true;
   const ctx: ReportContext = { spec: file, source, root: process.cwd(), strict, failOn, ...(found.app ? { app: found.app } : {}) };
@@ -294,6 +303,7 @@ function check(opts: Options, io: Io): number {
     fs.mkdirSync(path.dirname(path.resolve(opts.output)), { recursive: true });
     fs.writeFileSync(opts.output, report);
   }
-  const short = result.coverage?.min !== undefined && belowCoverage(result.coverage, result.coverage.min);
+  const c = result.coverage;
+  const short = (c?.min !== undefined && belowCoverage(c, c.min)) || (c?.routes.min !== undefined && belowDocumented(c, c.routes.min));
   return hasDrift(result, failOn, { strict }) || short ? 1 : 0;
 }
