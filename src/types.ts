@@ -133,6 +133,12 @@ export interface Coverage {
   ignored?: number;
   /** The `--min-coverage` threshold, in percent, when one was given. */
   min?: number;
+  /**
+   * The other way round: the routes the code serves (each method and path once, what the framework serves by
+   * itself left out) and those the document describes, matched as the drift is; `percent` rounded down to one
+   * decimal. `ignored`: routes the ignore patterns left out; `min`: the `--min-documented` threshold.
+   */
+  routes: { found: number; documented: number; percent: number; ignored?: number; min?: number };
 }
 
 export interface DriftResult {

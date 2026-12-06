@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { joinPath } from './openapi.ts';
-import { belowCoverage } from './compare.ts';
+import { belowCoverage, belowDocumented } from './compare.ts';
 import type { AppSettings, Coverage, DriftResult, HttpMethod, MissingInCode, MissingInSpec, ReportContext } from './types.ts';
 
 const rel = (file: string, root: string): string => path.relative(root, file).replace(/\\/g, '/');
@@ -47,15 +47,35 @@ export function coverageLine(c: Coverage, code: (s: string) => string = (s) => s
   return line;
 }
 
-/** The line that says a coverage below `--min-coverage` fails the run; empty when it does not. */
-function coverageFailure(c: Coverage | undefined, code: (s: string) => string = (s) => s): string {
-  if (c?.min === undefined || !belowCoverage(c, c.min)) return '';
-  return `Coverage ${c.operations.percent}% is below ${code(`--min-coverage ${c.min}`)}: the run fails.`;
+/**
+ * The other way round, as one line: `7 of 12 routes in the code are in the document (58.3%)`. `code` and `strong`
+ * as for {@link coverageLine}.
+ */
+export function documentedLine(c: Coverage, code: (s: string) => string = (s) => s, strong: (s: string) => string = (s) => s): string {
+  const r = c.routes;
+  const are = r.found === 1 ? 'is' : 'are';
+  let line = `${r.documented} of ${plural(r.found, 'route')} in the code ${are} in the document (${strong(`${r.percent}%`)})`;
+  if (r.ignored) line += `, ${r.ignored} left out by the ignore patterns`;
+  if (r.min !== undefined) line += `; ${code(`--min-documented ${r.min}`)} ${belowDocumented(c, r.min) ? strong('not met') : 'met'}`;
+  return line;
 }
 
-/** The coverage for JSON, with whether the threshold is met when there is one. */
-function coverageJson(c: Coverage): Coverage & { met?: boolean } {
-  return c.min === undefined ? c : { ...c, met: !belowCoverage(c, c.min) };
+/** The lines that say a coverage below `--min-coverage` or `--min-documented` fails the run; none when it does not. */
+function coverageFailures(c: Coverage | undefined, code: (s: string) => string = (s) => s): string[] {
+  const lines: string[] = [];
+  if (c?.min !== undefined && belowCoverage(c, c.min))
+    lines.push(`Coverage ${c.operations.percent}% is below ${code(`--min-coverage ${c.min}`)}: the run fails.`);
+  if (c?.routes.min !== undefined && belowDocumented(c, c.routes.min))
+    lines.push(`Documented routes ${c.routes.percent}% is below ${code(`--min-documented ${c.routes.min}`)}: the run fails.`);
+  return lines;
+}
+
+type RoutesJson = Coverage['routes'] & { met?: boolean };
+
+/** The coverage for JSON, with whether each threshold is met when there is one. */
+function coverageJson(c: Coverage): Omit<Coverage, 'routes'> & { met?: boolean; routes: RoutesJson } {
+  const routes: RoutesJson = c.routes.min === undefined ? c.routes : { ...c.routes, met: !belowDocumented(c, c.routes.min) };
+  return { ...c, ...(c.min === undefined ? {} : { met: !belowCoverage(c, c.min) }), routes };
 }
 
 const IN_CODE = 'in the code, not in the document';
@@ -80,7 +100,7 @@ export function textReport(result: DriftResult, { spec, source, root, app, stric
   lines.push(`${spec}: ${plural(result.counts.spec, 'operation')}${result.base ? ` under ${result.base}` : ''}`);
   lines.push(`${source}: ${plural(result.counts.code, 'route')}${result.prefix ? ` under ${result.prefix}` : ''}`);
   if (read) lines.push(`  read from the code: ${read}`);
-  if (result.coverage) lines.push(`Coverage: ${coverageLine(result.coverage)}`);
+  if (result.coverage) lines.push(`Coverage: ${coverageLine(result.coverage)}`, `Documented: ${documentedLine(result.coverage)}`);
   if (result.missingInSpec.length) {
     lines.push('', `In the code, not in the document (${result.missingInSpec.length}):`);
     for (const r of result.missingInSpec) lines.push(`  ${verb(r.method)} ${r.path}${where(r, root)}${r.hint ? ` — ${r.hint}` : ''}`);
@@ -134,8 +154,7 @@ export function textReport(result: DriftResult, { spec, source, root, app, stric
   else if (details) lines.push('No drift in the routes; what differs is in what the operations take and answer.');
   else lines.push('No drift: the document and the code agree.');
   if (strict && details) lines.push(`${plural(details, 'difference')} fail${details === 1 ? 's' : ''} the run (--strict).`);
-  const short = coverageFailure(result.coverage);
-  if (short) lines.push(short);
+  lines.push(...coverageFailures(result.coverage));
   return lines.join('\n') + '\n';
 }
 
@@ -155,15 +174,17 @@ export function markdownReport(result: DriftResult, { spec, source, root, app, s
   );
   const read = readFromCode(app, root, (s) => `\`${s}\``);
   if (read) lines.push(`Read from the code: ${read}`, '');
-  if (result.coverage)
+  if (result.coverage) {
+    const code = (s: string): string => `\`${s}\``;
+    const strong = (s: string): string => `**${s}**`;
+    // the Action reads each share from the start of its line: keep how both lines begin
     lines.push(
-      `**Coverage**: ${coverageLine(
-        result.coverage,
-        (s) => `\`${s}\``,
-        (s) => `**${s}**`
-      )}`,
+      `**Coverage**: ${coverageLine(result.coverage, code, strong)}`,
+      '',
+      `**Documented**: ${documentedLine(result.coverage, code, strong)}`,
       ''
     );
+  }
   const table = (title: string, rows: string[][], cols: string[]): void => {
     if (!rows.length) return;
     lines.push(`### ${title} (${rows.length})`, '', `| ${cols.join(' | ')} |`, `| ${cols.map(() => '---').join(' | ')} |`);
@@ -215,8 +236,7 @@ export function markdownReport(result: DriftResult, { spec, source, root, app, s
   if (ignored) lines.push(`Left out by the ignore patterns: ${ignored}.`, '');
   if (!total && !result.paramMismatch.length && !accepted && !details) lines.push('The document and the code agree.', '');
   if (strict && details) lines.push(`${plural(details, 'difference')} fail${details === 1 ? 's' : ''} the run (\`--strict\`).`, '');
-  const short = coverageFailure(result.coverage, (s) => `\`${s}\``);
-  if (short) lines.push(short, '');
+  for (const short of coverageFailures(result.coverage, (s) => `\`${s}\``)) lines.push(short, '');
   return lines.join('\n');
 }
 

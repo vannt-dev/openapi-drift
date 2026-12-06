@@ -127,12 +127,18 @@ const percent = (part: number, whole: number): number => (whole ? Math.floor((pa
  * `patterns` name are left out of both. `default` is not a status of its own and is not counted; `2XX` is answered
  * by any status of that range.
  *
- * A document with no operation (or no status to count) is wholly covered.
+ * And the other way round, in `routes`: the share of the routes written in the code that the document describes,
+ * those the ignore patterns name left out.
+ *
+ * A document with no operation (or no status to count), or code with no route, is wholly covered.
  */
 export function coverage(doc: OpenApiDocument, routes: Route[], { ignore = [] }: { ignore?: string[] } = {}): Coverage {
-  const { specOps, codeByKey } = match(doc, routes);
+  const { specOps, specByKey, writtenByKey, codeByKey } = match(doc, routes);
   const rules = ignore.map(parseIgnore);
-  const kept = specOps.filter((op) => !rules.some((rule) => rule(op.method, op.full)));
+  const named = (method: string, path: string): boolean => rules.some((rule) => rule(method, path));
+  const kept = specOps.filter((op) => !named(op.method, op.full));
+  const found = [...writtenByKey.values()].filter((r) => !named(r.method, r.path));
+  const described = found.filter((r) => specByKey.has(r.key)).length;
   let handled = 0;
   const statuses = { documented: 0, answered: 0, operations: 0 };
   for (const op of kept) {
@@ -149,12 +155,23 @@ export function coverage(doc: OpenApiDocument, routes: Route[], { ignore = [] }:
     operations: { documented: kept.length, handled, percent: percent(handled, kept.length) },
     ...(statuses.operations ? { statuses: { ...statuses, percent: percent(statuses.answered, statuses.documented) } } : {}),
     ...(kept.length < specOps.length ? { ignored: specOps.length - kept.length } : {}),
+    routes: {
+      found: found.length,
+      documented: described,
+      percent: percent(described, found.length),
+      ...(found.length < writtenByKey.size ? { ignored: writtenByKey.size - found.length } : {}),
+    },
   };
 }
 
 /** Whether the share of operations with a handler is below `min` percent, compared exactly, not as rounded. */
 export function belowCoverage(c: Coverage, min: number): boolean {
   return c.operations.handled * 100 < min * c.operations.documented;
+}
+
+/** Whether the share of the code's routes the document describes is below `min` percent, compared exactly. */
+export function belowDocumented(c: Coverage, min: number): boolean {
+  return c.routes.documented * 100 < min * c.routes.found;
 }
 
 /** Whether a document's responses describe a status: by its number, by its range (`2XX`) or by `default`. */
