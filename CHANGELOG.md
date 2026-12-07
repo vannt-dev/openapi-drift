@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 release-please from the commit messages; what a release means for users is
 added by hand below its heading.
 
+## [0.8.0](https://github.com/vannt-dev/openapi-drift/compare/v0.7.1...v0.8.0) (2026-12-07)
+
+
+### Features
+
+* compare OpenAPI 3.2 query and additionalOperations with the routes ([#48](https://github.com/vannt-dev/openapi-drift/issues/48)) ([70cf936](https://github.com/vannt-dev/openapi-drift/commit/70cf9367754d00abaa76ff93bd5b8fbc48070b78))
+* report the share of the code's routes the document describes ([#46](https://github.com/vannt-dev/openapi-drift/issues/46)) ([a7be7cc](https://github.com/vannt-dev/openapi-drift/commit/a7be7cc8f76fcb6ec39f4d2a2bea2e147f4b13f5))
+
 ## [0.7.1](https://github.com/vannt-dev/openapi-drift/compare/v0.7.0...v0.7.1) (2026-11-25)
 
 
