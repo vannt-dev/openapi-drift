@@ -111,7 +111,7 @@ Later runs with `--baseline openapi-drift.json` list that drift under "Accepted 
 
 ### What is read
 
-**NestJS**: `@Controller('users')`, `@Controller({ path: 'users' })`, `@Controller(['a', 'b'])`, with `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Head`, `@Options`, `@All`, the other methods (`@QueryMethod` for QUERY, `@Search`, `@Copy`, `@Move` and the other WebDAV ones) and their path arguments, in `.ts` and `.js` files. `:id` becomes `{id}`.
+**NestJS**: `@Controller('users')`, `@Controller({ path: 'users' })`, `@Controller(['a', 'b'])`, with `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Head`, `@Options`, `@All`, the other methods (`@QueryMethod` for QUERY, `@Search`, `@Copy`, `@Move` and the other WebDAV ones, when imported from `@nestjs/common`: other packages have a `@Lock` or a `@Copy` too) and their path arguments, in `.ts` and `.js` files. `:id` becomes `{id}`.
 
 What a NestJS application sets for all of its routes is read from the code too, and the report says where it was found:
 

@@ -142,6 +142,25 @@ export class ItemsController {
 `,
   });
   assert.deepEqual(extractNestRoutes(path.join(nest, 'src')).map(key).sort(), ['COPY /items/{id}', 'QUERY /items/search', 'SEARCH /items']);
+
+  // those names are common: a @Lock or @Copy of another package is not a route, and an alias of Nest's is
+  const others = tree({
+    'src/orders.controller.ts': `import { Controller, Get, Copy as CopyRoute } from '@nestjs/common';
+import { Lock } from 'redis-lock';
+import { Search } from './search';
+@Controller('orders')
+export class OrdersController {
+  @Get(':id')
+  @Lock('orders')
+  get() {}
+
+  @Search()
+  @CopyRoute(':id')
+  copy() {}
+}
+`,
+  });
+  assert.deepEqual(extractNestRoutes(path.join(others, 'src')).map(key).sort(), ['COPY /orders/{id}', 'GET /orders/{id}']);
 });
 
 test('OpenAPI 3.2: check reports the drift of QUERY and additionalOperations with their methods', () => {
@@ -165,9 +184,9 @@ fastify.route({ method: 'PURGE', url: '/cache', handler: async () => ({}) });
 
 test('OpenAPI 3.2: Express routes of any method Node.js serves, on apps and routers only', () => {
   const dir = tree({
-    'src/app.js': `const express = require('express');
-const app = express();
-const files = express.Router();
+    'src/app.ts': `const express = require('express');
+const app: Application = express();
+const files: Router = express.Router();
 app.query('/search', (req, res) => res.json([]));
 files.copy('/:id', (req, res) => res.sendStatus(201));
 app.route('/cache').get((req, res) => res.json({})).purge((req, res) => res.sendStatus(204));

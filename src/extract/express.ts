@@ -111,8 +111,11 @@ function parseFile(file: string): ParsedFile {
   const dir = path.dirname(file);
   const info: ParsedFile = { routes: [], mounts: [], imports: new Map(), routers: new Set(), exported: new Set() };
 
-  for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:express\.)?Router\s*\(/g)) info.routers.add(m[1] as string);
-  const apps = new Set([...src.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*express\s*\(/g)].map((m) => m[1] as string));
+  // `const router = Router()`, `const router: Router = express.Router()`, `const app: Application = express()`
+  const declared = (init: string): RegExp =>
+    new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*(?::\\s*[A-Za-z_$][\\w$.]*(?:<[^>=]*>)?\\s*)?=\\s*${init}`, 'g');
+  for (const m of src.matchAll(declared('(?:express\\.)?Router\\s*\\('))) info.routers.add(m[1] as string);
+  const apps = new Set([...src.matchAll(declared('express\\s*\\('))].map((m) => m[1] as string));
   for (const m of src.matchAll(/\bexport\s+default\s+([A-Za-z_$][\w$]*)\b/g)) info.exported.add(m[1] as string);
   for (const m of src.matchAll(/\bmodule\.exports\s*=\s*([A-Za-z_$][\w$]*)\b/g)) info.exported.add(m[1] as string);
 

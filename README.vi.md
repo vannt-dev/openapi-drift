@@ -105,7 +105,7 @@ Các lần chạy sau với `--baseline openapi-drift.json` liệt kê phần l�
 
 ### Đọc được gì
 
-**NestJS**: `@Controller('users')`, `@Controller({ path: 'users' })`, `@Controller(['a', 'b'])`, cùng `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Head`, `@Options`, `@All`, các method khác (`@QueryMethod` cho QUERY, `@Search`, `@Copy`, `@Move` và các method WebDAV khác) và tham số đường dẫn, trong file `.ts` và `.js`. `:id` thành `{id}`.
+**NestJS**: `@Controller('users')`, `@Controller({ path: 'users' })`, `@Controller(['a', 'b'])`, cùng `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Head`, `@Options`, `@All`, các method khác (`@QueryMethod` cho QUERY, `@Search`, `@Copy`, `@Move` và các method WebDAV khác, khi import từ `@nestjs/common`: package khác cũng có `@Lock` hay `@Copy`) và tham số đường dẫn, trong file `.ts` và `.js`. `:id` thành `{id}`.
 
 Những gì ứng dụng NestJS đặt cho mọi route cũng được đọc từ code, và báo cáo ghi rõ đọc ở đâu:
 
