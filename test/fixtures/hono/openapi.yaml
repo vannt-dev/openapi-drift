@@ -1,4 +1,4 @@
-openapi: 3.0.3
+openapi: 3.2.0
 info:
   title: Shop API on Hono
   version: 1.0.0
@@ -117,6 +117,13 @@ paths:
       responses:
         '200':
           description: ok
+  /api/cache:
+    additionalOperations:
+      PURGE:
+        operationId: purgeCache
+        responses:
+          '200':
+            description: purged
   /api/items/{id}:
     parameters:
       - name: id

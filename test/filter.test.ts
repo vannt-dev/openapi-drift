@@ -46,7 +46,10 @@ test('ignore: * is one segment, ** any number, parameter names and case do not m
   assert.equal(matches('GET /api/health', 'head', '/api/health'), false);
 
   assert.throws(() => parseIgnore('health'), /ignore 'health': a path starts with \//);
-  assert.throws(() => parseIgnore('FETCH /health'), /ignore 'FETCH \/health': a path starts with \//);
+  assert.throws(() => parseIgnore('GET POST /health'), /ignore 'GET POST \/health': a path starts with \//);
+  assert.throws(() => parseIgnore('GE:T /health'), /ignore 'GE:T \/health': a path starts with \//);
+  // any method name, for those an OpenAPI 3.2 document lists under additionalOperations
+  assert.equal(parseIgnore('PURGE /cache')('purge', '/cache'), true);
   assert.throws(() => parseIgnore('  '), /an empty pattern/);
 });
 

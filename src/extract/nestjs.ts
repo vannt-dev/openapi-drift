@@ -26,6 +26,16 @@ const METHOD_DECORATORS: Record<string, readonly HttpMethod[]> = {
   Delete: ['delete'],
   Head: ['head'],
   Options: ['options'],
+  // QUERY (OpenAPI 3.2 `query`), SEARCH and the WebDAV methods (under `additionalOperations`)
+  QueryMethod: ['query'],
+  Search: ['search'],
+  Propfind: ['propfind'],
+  Proppatch: ['proppatch'],
+  Mkcol: ['mkcol'],
+  Copy: ['copy'],
+  Move: ['move'],
+  Lock: ['lock'],
+  Unlock: ['unlock'],
   All: ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'],
 };
 

@@ -2,7 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML, { LineCounter, isMap, isScalar } from 'yaml';
-import { METHODS, type OpenApiDocument, type Operation, type OperationObject, type Parameter, type PathItem } from './types.ts';
+import {
+  METHODS,
+  isMethodName,
+  type OpenApiDocument,
+  type Operation,
+  type OperationObject,
+  type Parameter,
+  type PathItem,
+} from './types.ts';
 
 /**
  * Reads an OpenAPI 3.x or Swagger 2.0 document, YAML or JSON. A document split into files (`/users: {$ref: ./paths/users.yaml}`) is
@@ -100,10 +108,11 @@ function inlineSplit(doc: OpenApiDocument, main: string): void {
     if (!value || typeof value !== 'object') continue;
     const item = fromFile(value as PathItem, file);
     if (item.parameters) item.parameters = params(item.parameters, file) as Parameter[];
-    for (const m of METHODS) {
-      const op = item[m];
-      if (op && typeof op === 'object' && op.parameters)
-        item[m] = fromFile({ ...op, parameters: params(op.parameters, file) as Parameter[] }, file);
+    for (const { method, name, op } of itemOperations(item)) {
+      if (!op || typeof op !== 'object' || !op.parameters) continue;
+      const read = fromFile({ ...op, parameters: params(op.parameters, file) as Parameter[] }, file);
+      if (name === undefined) item[method as (typeof METHODS)[number]] = read;
+      else item.additionalOperations = { ...item.additionalOperations, [name]: read };
     }
     if (item !== given) (doc.paths as Record<string, PathItem>)[p] = item;
   }
@@ -112,6 +121,31 @@ function inlineSplit(doc: OpenApiDocument, main: string): void {
     if (!shared || typeof shared !== 'object' || Array.isArray(shared)) continue;
     for (const [name, given] of Object.entries(shared)) shared[name] = (params([given], main) as Parameter[])[0];
   }
+}
+
+/** An operation of a path item as it is written: `name` is its key under `additionalOperations`, if it is there. */
+interface ItemOperation {
+  method: string;
+  name?: string;
+  op: OperationObject | undefined;
+}
+
+/**
+ * The operations of a path item, method in lower case: those of its fields (`get` ... `trace`, and `query` since
+ * OpenAPI 3.2), then those of `additionalOperations` (OpenAPI 3.2) under a method name that has no field of its own.
+ * A key there that is not a method name, or that names a method with a field, is left out; `lintOpenApi` names it.
+ * An entry that is not an object is kept as it is, for `lintOpenApi` to name.
+ */
+function itemOperations(item: PathItem): ItemOperation[] {
+  const out: ItemOperation[] = METHODS.filter((m) => item[m]).map((m) => ({ method: m, op: item[m] }));
+  const extra: unknown = item.additionalOperations;
+  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return out;
+  for (const [name, op] of Object.entries(extra as Record<string, OperationObject | undefined>)) {
+    const method = name.toLowerCase();
+    if (!isMethodName(name) || (METHODS as readonly string[]).includes(method) || out.some((o) => o.method === method)) continue;
+    out.push({ method, name, op });
+  }
+  return out;
 }
 
 /**
@@ -162,17 +196,28 @@ export function lintOpenApi(doc: unknown): string[] {
       problems.push(`path '${p}' has no operations`);
       continue;
     }
-    const ops = METHODS.filter((m) => item[m]);
+    const extra: unknown = item.additionalOperations;
+    if (extra !== undefined) {
+      if (!extra || typeof extra !== 'object' || Array.isArray(extra))
+        problems.push(`path '${p}': additionalOperations must be a map of method names to operations`);
+      else
+        for (const name of Object.keys(extra)) {
+          if (!isMethodName(name)) problems.push(`path '${p}': additionalOperations key '${name}' is not an HTTP method name`);
+          else if ((METHODS as readonly string[]).includes(name.toLowerCase()))
+            problems.push(
+              `${name.toUpperCase()} ${p}: a method with its own field goes there (${name.toLowerCase()}:), not under additionalOperations`
+            );
+        }
+    }
+    const ops = itemOperations(item);
     if (!ops.length) problems.push(`path '${p}' has no operation (get, post, put, ...)`);
     const templated = pathParams(p);
-    for (const m of ops) {
-      const op: unknown = item[m];
-      const where = `${m.toUpperCase()} ${p}`;
-      if (!op || typeof op !== 'object') {
+    for (const { method, op: o } of ops) {
+      const where = `${method.toUpperCase()} ${p}`;
+      if (!o || typeof o !== 'object') {
         problems.push(`${where} is not an object`);
         continue;
       }
-      const o = op as OperationObject;
       const responses = o.responses;
       if (!responses || typeof responses !== 'object' || !Object.keys(responses).length) problems.push(`${where} has no responses`);
       // a parameter kept under the shared ones (`$ref: '#/parameters/id'`) is declared as well
@@ -282,8 +327,17 @@ export function operationLines(text: string): Map<string, number> {
     if (!isScalar(pair.key) || typeof pair.key.value !== 'string' || !isMap(pair.value)) continue;
     for (const op of pair.value.items) {
       const key = op.key;
-      if (!isScalar(key) || typeof key.value !== 'string' || !(METHODS as readonly string[]).includes(key.value) || !key.range) continue;
-      lines.set(`${key.value} ${pair.key.value}`, counter.linePos(key.range[0]).line);
+      if (!isScalar(key) || typeof key.value !== 'string' || !key.range) continue;
+      if ((METHODS as readonly string[]).includes(key.value))
+        lines.set(`${key.value} ${pair.key.value}`, counter.linePos(key.range[0]).line);
+      // OpenAPI 3.2: `additionalOperations: {COPY: ...}`, keyed by the method in lower case as the operations are
+      if (key.value !== 'additionalOperations' || !isMap(op.value)) continue;
+      for (const extra of op.value.items) {
+        const name = extra.key;
+        if (!isScalar(name) || typeof name.value !== 'string' || !isMethodName(name.value) || !name.range) continue;
+        const method = name.value.toLowerCase();
+        if (!(METHODS as readonly string[]).includes(method)) lines.set(`${method} ${pair.key.value}`, counter.linePos(name.range[0]).line);
+      }
     }
   }
   return lines;
@@ -294,11 +348,10 @@ export function operations(doc: OpenApiDocument): Operation[] {
   const out: Operation[] = [];
   for (const [p, item] of Object.entries(doc.paths ?? {})) {
     if (!item || typeof item !== 'object' || p.startsWith('x-')) continue;
-    for (const m of METHODS) {
-      const op = item[m];
-      if (!op) continue;
+    for (const { method, op } of itemOperations(item)) {
+      if (!op || typeof op !== 'object') continue;
       const entry: Operation = {
-        method: m,
+        method,
         path: p,
         params: pathParams(p),
         query: queryParams(doc, item, op),

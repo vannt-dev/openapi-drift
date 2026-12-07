@@ -1,20 +1,10 @@
 import path from 'node:path';
-import {
-  sourceFiles,
-  readText,
-  stripComments,
-  lineOf,
-  toTemplate,
-  closingBracket,
-  splitTopLevel,
-  stringLiterals,
-  wholeLiteral,
-} from '../files.ts';
+import { sourceFiles, readText, stripComments, lineOf, toTemplate, closingBracket, splitTopLevel, wholeLiteral } from '../files.ts';
 import { joinPath } from '../openapi.ts';
 import { resolveImport } from './express.ts';
 import { withImplicitHead } from './fastify.ts';
 import { honoHandlerDetails, type HandlerDetails } from './handler.ts';
-import { METHODS, type AppNote, type AppSettings, type ExtractOptions, type HttpMethod, type Route } from '../types.ts';
+import { isMethodName, type AppNote, type AppSettings, type ExtractOptions, type HttpMethod, type Route } from '../types.ts';
 
 const VERBS = new Set(['get', 'post', 'put', 'delete', 'options', 'patch', 'all']);
 const ALL: readonly HttpMethod[] = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
@@ -304,7 +294,7 @@ function walk(src: string, at: number, start: Expr, info?: ParsedFile, key?: (at
     };
     if (VERBS.has(method) || method === 'on') {
       const verbArgs = method === 'on' ? args.slice(1) : args;
-      const methods = method === 'on' ? methodsOf(args[0] ?? '') : method === 'all' ? ALL : [method as HttpMethod];
+      const methods = method === 'on' ? methodsOf(args[0] ?? '') : method === 'all' ? ALL : [method];
       const first = verbArgs[0];
       const literal = first === undefined ? undefined : pathsOf(first);
       let paths: string[];
@@ -327,9 +317,6 @@ function walk(src: string, at: number, start: Expr, info?: ParsedFile, key?: (at
         note(`on(${args[0] ?? ''}, ...): its method is not written as text, so the route is left out`);
         break;
       }
-      const unknown =
-        method === 'on' ? stringLiterals(args[0] ?? '').filter((x) => !(METHODS as readonly string[]).includes(x.toLowerCase())) : [];
-      if (unknown.length) note(`on(${args[0]}, ...): ${unknown.join(', ')} is not a method OpenAPI has, so it is left out`);
       current = paths[paths.length - 1];
       if (info && methods.length) {
         const details = honoHandlerDetails(handlers.join(', '));
@@ -360,11 +347,11 @@ function walk(src: string, at: number, start: Expr, info?: ParsedFile, key?: (at
   return { expr, end: i };
 }
 
-/** `'GET'`, `['GET', 'POST']` -> the methods OpenAPI has; null when they are not written as text. */
+/** `'GET'`, `['GET', 'QUERY']` -> the methods, in lower case; null when they are not written as text. */
 function methodsOf(text: string): HttpMethod[] | null {
   const found = pathsOf(text);
   if (!found?.length) return null;
-  return found.map((x) => x.toLowerCase()).filter((x): x is HttpMethod => (METHODS as readonly string[]).includes(x));
+  return found.filter(isMethodName).map((x) => x.toLowerCase());
 }
 
 /** `'/x'`, `['/a', '/b']` -> the strings; undefined when they are not all written as text. */

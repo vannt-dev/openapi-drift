@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { sourceFiles, readText, stripComments, lineOf, stringLiterals, closingBracket, splitTopLevel, wholeLiteral } from '../files.ts';
 import { joinPath } from '../openapi.ts';
-import { METHODS, type AppNote, type AppSettings, type ExcludedRoute, type HttpMethod } from '../types.ts';
+import { type AppNote, type AppSettings, type ExcludedRoute, type HttpMethod } from '../types.ts';
 
 /** `VERSION_NEUTRAL` in a list of versions: the route is served without a version in its path. */
 export const NEUTRAL = '';
@@ -105,7 +105,8 @@ function excluded(options: string): ExcludedRoute[] {
     if (!p) continue;
     const route: ExcludedRoute = { path: wholeLiteral(p[1] as string) ?? '' };
     const method = /\bmethod\s*:\s*RequestMethod\s*\.\s*(\w+)/.exec(entry)?.[1]?.toLowerCase();
-    if (method && (METHODS as readonly string[]).includes(method)) route.method = method as HttpMethod;
+    // any method of RequestMethod (GET, QUERY, COPY, ...); ALL is every method, as with none
+    if (method && method !== 'all') route.method = method;
     out.push(route);
   }
   return out;
