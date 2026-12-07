@@ -1,5 +1,13 @@
-export const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const;
-export type HttpMethod = (typeof METHODS)[number];
+/** The methods a path item has a field for; `query` since OpenAPI 3.2. */
+export const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'] as const;
+/**
+ * A method in lower case: one of `METHODS`, or another one an OpenAPI 3.2 document lists under
+ * `additionalOperations` and code can serve (`copy`, `purge`).
+ */
+export type HttpMethod = (typeof METHODS)[number] | (string & {});
+
+/** Whether a text is an HTTP method name: a token of RFC 9110 (`COPY`, `M-SEARCH`), not `not a method`. */
+export const isMethodName = (s: string): boolean => /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(s);
 
 /** A route the code serves, with the path templated the OpenAPI way (`/users/{id}`). */
 export interface Route {
@@ -220,6 +228,10 @@ export interface PathItem {
   head?: OperationObject;
   patch?: OperationObject;
   trace?: OperationObject;
+  /** OpenAPI 3.2. */
+  query?: OperationObject;
+  /** OpenAPI 3.2: the operations of other methods, keyed by the method as sent (`COPY`). */
+  additionalOperations?: Record<string, OperationObject | undefined>;
 }
 
 export interface OperationObject {

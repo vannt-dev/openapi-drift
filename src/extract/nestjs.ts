@@ -26,8 +26,36 @@ const METHOD_DECORATORS: Record<string, readonly HttpMethod[]> = {
   Delete: ['delete'],
   Head: ['head'],
   Options: ['options'],
+  // QUERY (OpenAPI 3.2 `query`), SEARCH and the WebDAV methods (under `additionalOperations`)
+  QueryMethod: ['query'],
+  Search: ['search'],
+  Propfind: ['propfind'],
+  Proppatch: ['proppatch'],
+  Mkcol: ['mkcol'],
+  Copy: ['copy'],
+  Move: ['move'],
+  Lock: ['lock'],
+  Unlock: ['unlock'],
   All: ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'],
 };
+
+/** Decorators whose names other packages use too (`@Lock`, `@Copy`): routes only when imported from `@nestjs/common`. */
+const NEST_ONLY = new Set(['QueryMethod', 'Search', 'Propfind', 'Proppatch', 'Mkcol', 'Copy', 'Move', 'Lock', 'Unlock']);
+
+/** `import { Copy, Lock as LockRoute } from '@nestjs/common'` -> local name to the name Nest exports. */
+function nestImports(src: string): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const m of src.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*['"]@nestjs\/common['"]/g)) {
+    for (const part of (m[1] as string).split(',')) {
+      const [exported, local] = part
+        .trim()
+        .replace(/^type\s+/, '')
+        .split(/\s+as\s+/);
+      if (exported) names.set((local ?? exported).trim(), exported.trim());
+    }
+  }
+  return names;
+}
 
 export interface NestExtract {
   routes: Route[];
@@ -79,6 +107,7 @@ function routesOfFile(src: string, file: string, scope: Scope): Route[] {
   const out: Route[] = [];
   // Blocks in source order; a @Controller opens the scope of the method decorators after it.
   let controller: { paths: string[]; versions: string[] | null } | null = null; // routes before any @Controller are ignored
+  const imports = nestImports(src);
   for (const block of blocksOf(src)) {
     const version = block.find((d) => d.name === 'Version');
     const ownVersions = version ? versionsOf(version.args) : null;
@@ -87,7 +116,10 @@ function routesOfFile(src: string, file: string, scope: Scope): Route[] {
         controller = { paths: controllerPaths(d.args), versions: controllerVersions(d.args) };
         continue;
       }
-      const methods = METHOD_DECORATORS[d.name];
+      const imported = imports.get(d.name);
+      const name = imported ?? d.name;
+      if (NEST_ONLY.has(name) && !imported) continue;
+      const methods = METHOD_DECORATORS[name];
       if (!methods || !controller) continue;
       const subPaths = stringLiterals(d.args);
       if (!subPaths.length) subPaths.push('');
@@ -102,7 +134,7 @@ function routesOfFile(src: string, file: string, scope: Scope): Route[] {
             // NestJS answers 201 to a POST and 200 to anything else; `@All()` is not a POST to it
             const details = detailsOf({
               query: handler.query,
-              statuses: handler.statuses === 'default' ? [method === 'post' && d.name !== 'All' ? 201 : 200] : handler.statuses,
+              statuses: handler.statuses === 'default' ? [method === 'post' && name !== 'All' ? 201 : 200] : handler.statuses,
             });
             for (const segment of segments) {
               out.push({ method, path: toTemplate(joinPath(prefix, segment, cp, sp)), file, line, ...details });

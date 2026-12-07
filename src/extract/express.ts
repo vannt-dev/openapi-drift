@@ -6,9 +6,42 @@ import { inlineHandlerDetails, type HandlerDetails } from './handler.ts';
 import type { ExtractOptions, HttpMethod, Route } from '../types.ts';
 
 const VERBS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all'] as const;
-type Verb = (typeof VERBS)[number];
+type Verb = (typeof VERBS)[number] | (typeof OTHER_VERBS)[number];
 const ALL: readonly HttpMethod[] = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
 const VERB_RE = VERBS.join('|');
+/**
+ * The other methods Express serves, those of Node.js (`app.query`, `router.copy`, `app.purge`). Some name methods of
+ * other objects too (`pool.query`, `fs.copy`), so a call is a route only on an app or a router with a path.
+ */
+const OTHER_VERBS = [
+  'query',
+  'trace',
+  'search',
+  'copy',
+  'move',
+  'lock',
+  'unlock',
+  'mkcol',
+  'propfind',
+  'proppatch',
+  'purge',
+  'report',
+  'link',
+  'unlink',
+  'bind',
+  'unbind',
+  'rebind',
+  'acl',
+  'checkout',
+  'merge',
+  'mkactivity',
+  'mkcalendar',
+  'notify',
+  'subscribe',
+  'unsubscribe',
+  'source',
+] as const;
+const OTHER_VERB_RE = OTHER_VERBS.join('|');
 
 interface RawRoute {
   receiver: string;
@@ -78,7 +111,11 @@ function parseFile(file: string): ParsedFile {
   const dir = path.dirname(file);
   const info: ParsedFile = { routes: [], mounts: [], imports: new Map(), routers: new Set(), exported: new Set() };
 
-  for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:express\.)?Router\s*\(/g)) info.routers.add(m[1] as string);
+  // `const router = Router()`, `const router: Router = express.Router()`, `const app: Application = express()`
+  const declared = (init: string): RegExp =>
+    new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*(?::\\s*[A-Za-z_$][\\w$.]*(?:<[^>=]*>)?\\s*)?=\\s*${init}`, 'g');
+  for (const m of src.matchAll(declared('(?:express\\.)?Router\\s*\\('))) info.routers.add(m[1] as string);
+  const apps = new Set([...src.matchAll(declared('express\\s*\\('))].map((m) => m[1] as string));
   for (const m of src.matchAll(/\bexport\s+default\s+([A-Za-z_$][\w$]*)\b/g)) info.exported.add(m[1] as string);
   for (const m of src.matchAll(/\bmodule\.exports\s*=\s*([A-Za-z_$][\w$]*)\b/g)) info.exported.add(m[1] as string);
 
@@ -98,7 +135,10 @@ function parseFile(file: string): ParsedFile {
 
   // app.get('/x', ...), router.post('/y', ...)
   const verbRe = new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*\\.\\s*(${VERB_RE})\\s*\\(\\s*(['"\`])([^'"\`]+)\\3`, 'g');
-  for (const m of src.matchAll(verbRe)) {
+  // app.query('/search', ...), router.copy('/:id', ...): only on an app or a router, the path starting with /
+  const otherRe = new RegExp(`\\b([A-Za-z_$][\\w$]*)\\s*\\.\\s*(${OTHER_VERB_RE})\\s*\\(\\s*(['"\`])(/[^'"\`]*)\\3`, 'g');
+  const others = [...src.matchAll(otherRe)].filter((m) => apps.has(m[1] as string) || info.routers.has(m[1] as string));
+  for (const m of [...src.matchAll(verbRe), ...others]) {
     // the call from its opening parenthesis: the path, then the handlers
     const open = src.indexOf('(', m.index + (m[1] as string).length);
     const details = inlineHandlerDetails(src.slice(open + 1, closingParen(src, open)));
@@ -106,7 +146,7 @@ function parseFile(file: string): ParsedFile {
   }
 
   // app.route('/x').get(...).post(...)
-  const chainLink = new RegExp(`^\\s*\\.(${VERB_RE})\\s*\\(`);
+  const chainLink = new RegExp(`^\\s*\\.(${VERB_RE}|${OTHER_VERB_RE})\\s*\\(`);
   for (const m of src.matchAll(/\b([A-Za-z_$][\w$]*)\s*\.\s*route\s*\(\s*(['"`])([^'"`]+)\2\s*\)/g)) {
     const receiver = m[1] as string;
     const routePath = m[3] as string;

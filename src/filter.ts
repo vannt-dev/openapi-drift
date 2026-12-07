@@ -1,11 +1,9 @@
 import fs from 'node:fs';
 import { normalizePath } from './openapi.ts';
-import { METHODS, type Baseline, type DriftResult } from './types.ts';
+import { isMethodName, type Baseline, type DriftResult } from './types.ts';
 
 type Entry = { method: string; path: string };
 type Matcher = (method: string, path: string) => boolean;
-
-const isMethod = (s: string): boolean => (METHODS as readonly string[]).includes(s.toLowerCase());
 
 /**
  * One ignore pattern as a test of a method and a path: `/health`, `GET /internal/**`, `* /metrics`.
@@ -18,7 +16,7 @@ export function parseIgnore(pattern: string): Matcher {
   if (!text) throw new Error('ignore: an empty pattern');
   const parts = text.split(/\s+/);
   const first = parts[0] as string;
-  const hasMethod = parts.length === 2 && (first === '*' || isMethod(first));
+  const hasMethod = parts.length === 2 && (first === '*' || isMethodName(first));
   const glob = hasMethod ? (parts[1] as string) : text;
   if ((parts.length > 1 && !hasMethod) || !glob.startsWith('/')) {
     throw new Error(`ignore '${text}': a path starts with /, optionally after a method (GET /health)`);

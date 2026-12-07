@@ -13,7 +13,7 @@ import {
 import { joinPath, normalizePath } from '../openapi.ts';
 import { resolveImport } from './express.ts';
 import { inlineHandlerDetails, type HandlerDetails } from './handler.ts';
-import { METHODS, type ExtractOptions, type HttpMethod, type Route } from '../types.ts';
+import { isMethodName, type ExtractOptions, type HttpMethod, type Route } from '../types.ts';
 
 const VERBS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all'] as const;
 const ALL: readonly HttpMethod[] = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
@@ -224,9 +224,10 @@ function parseFile(file: string): ParsedFile {
     const url = new RegExp(`\\b(?:url|path)\\s*:\\s*(${STRING})`).exec(body);
     const method = new RegExp(`\\bmethod\\s*:\\s*(\\[[^\\]]*\\]|${STRING})`).exec(body);
     if (!url || !method) continue;
+    // any method name: Fastify serves QUERY, and others added with addHttpMethod('COPY')
     const methods = stringLiterals(method[1] as string)
-      .map((x) => x.toLowerCase())
-      .filter((x): x is HttpMethod => (METHODS as readonly string[]).includes(x));
+      .filter(isMethodName)
+      .map((x) => x.toLowerCase());
     if (!methods.length) continue;
     info.routes.push({
       at: m.index,

@@ -36,13 +36,14 @@ test('Hono: verbs, on(), chains, basePath and apps grouped by route() across fil
     'PATCH /api/users/{id}',
     'POST /api/admin/reindex',
     'POST /api/users',
+    'PURGE /api/cache',
     'PUT /api/items/{id}',
     'PUT /api/orders/{orderId}',
   ]);
   const remove = all.find((r) => r.method === 'delete' && r.path === '/api/users/{id}');
   assert.ok(remove?.file.endsWith('users.ts'));
   // middleware, a Map and the context's own get() are not routes
-  assert.ok(!keys(all).some((k) => /not-a-route|admin\/\{wildcard\}|user$|legacy|cache|commented/.test(k)));
+  assert.ok(!keys(all).some((k) => /not-a-route|admin\/\{wildcard\}|user$|legacy|GET .*cache|commented/.test(k)));
   // Hono answers HEAD wherever there is a GET: there, and not written
   const implicit = keys(all.filter((r) => r.implicit));
   assert.equal(implicit.length, 7);
@@ -55,10 +56,11 @@ test('Hono: verbs, on(), chains, basePath and apps grouped by route() across fil
 test('Hono: what is in the code and cannot be read is a note, not a guess', () => {
   const { app } = extractHono(fixture('hono', 'src'));
   const notes = (app?.notes ?? []).map((n) => `${path.basename(n.file)}:${n.line}: ${n.message}`);
-  assert.equal(notes.length, 3, notes.join('\n'));
+  assert.equal(notes.length, 2, notes.join('\n'));
   assert.match(notes.find((n) => n.startsWith('admin.ts')) ?? '', /admin\.ts:12: .*not written as text/);
-  assert.ok(notes.some((n) => /index\.ts:\d+: .*PURGE/.test(n)));
   assert.ok(notes.some((n) => /index\.ts:\d+: .*mount/.test(n)));
+  // a method with no field of its own is a route all the same: OpenAPI 3.2 lists it under additionalOperations
+  assert.ok(!notes.some((n) => /PURGE/.test(n)));
 });
 
 test('Hono: what a handler written in place is seen to read and to answer with', () => {
@@ -180,7 +182,7 @@ test('Hono: detected by its import, ahead of Express in a mixed project; check r
   const cwd = fixture('hono');
   const r = cli(['check', '--spec', 'openapi.yaml', '--source', 'src'], cwd);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /src: 14 routes/);
+  assert.match(r.stdout, /src: 15 routes/);
   // one route the document lacks, one operation the code lacks
   assert.match(r.stdout, /In the code, not in the document \(1\):\n {2}POST {4}\/api\/admin\/reindex \(src\/routes\/admin\.ts:\d+\)/);
   assert.match(r.stdout, /In the document, not in the code \(1\):\n {2}GET {5}\/api\/users\/\{id\}\/avatar \(getAvatar\)/);
@@ -188,6 +190,6 @@ test('Hono: detected by its import, ahead of Express in a mixed project; check r
   // the notes are on stderr, with the place
   assert.match(r.stderr, /openapi-drift: src\/routes\/admin\.ts:12: /);
   const listed = cli(['routes', '--source', 'src'], cwd);
-  assert.match(listed.stdout, /src: 14 routes \(hono\)/);
+  assert.match(listed.stdout, /src: 15 routes \(hono\)/);
   assert.match(listed.stdout, /GET {5}\/api\/users {2}src\/routes\/users\.ts:\d+ {2}\?page&limit/);
 });
