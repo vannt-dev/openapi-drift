@@ -45,8 +45,8 @@ export interface Operation {
   responses: string[];
 }
 
-export type Framework = 'nestjs' | 'express' | 'fastify' | 'hono' | 'spring';
-export const FRAMEWORKS: readonly Framework[] = ['nestjs', 'express', 'fastify', 'hono', 'spring'];
+export type Framework = 'nestjs' | 'express' | 'fastify' | 'hono' | 'spring' | 'nextjs';
+export const FRAMEWORKS: readonly Framework[] = ['nestjs', 'express', 'fastify', 'hono', 'spring', 'nextjs'];
 
 export interface ExtractOptions {
   /**

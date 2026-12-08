@@ -1,0 +1,82 @@
+openapi: 3.0.3
+info:
+  title: Shop API on Next.js
+  version: 1.0.0
+servers:
+  - url: https://shop.example.com/shop
+paths:
+  /api/users:
+    get:
+      operationId: listUsers
+      responses:
+        '200':
+          description: ok
+    post:
+      operationId: createUser
+      responses:
+        '201':
+          description: created
+  /api/users/{id}:
+    get:
+      operationId: getUser
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+    delete:
+      operationId: deleteUser
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: deleted
+  /api/docs/{slug}:
+    get:
+      operationId: getDoc
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+  /api/stats:
+    get:
+      operationId: getStats
+      responses:
+        '200':
+          description: ok
+  /api/health:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: ok
+    head:
+      operationId: healthHead
+      responses:
+        '200':
+          description: ok
+  /api/users/{id}/avatar:
+    get:
+      operationId: getAvatar
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
