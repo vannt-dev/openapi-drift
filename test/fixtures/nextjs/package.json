@@ -1,0 +1,7 @@
+{
+  "name": "shop-next",
+  "private": true,
+  "dependencies": {
+    "next": "*"
+  }
+}

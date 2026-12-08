@@ -1,7 +1,7 @@
 {
   "name": "openapi-drift",
   "version": "0.8.0",
-  "description": "Checks an OpenAPI document against the routes in your NestJS, Express, Fastify, Hono or Spring source code, without running the API. CLI and GitHub Action.",
+  "description": "Checks an OpenAPI document against the routes in your NestJS, Express, Fastify, Hono, Next.js or Spring source code, without running the API. CLI and GitHub Action.",
   "keywords": [
     "openapi",
     "swagger",
@@ -9,6 +9,7 @@
     "express",
     "fastify",
     "hono",
+    "nextjs",
     "spring-boot",
     "api-drift",
     "contract-testing",

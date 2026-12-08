@@ -4,6 +4,7 @@ import { extractExpressRoutes } from './express.ts';
 import { extractFastifyRoutes } from './fastify.ts';
 import { extractHono, HONO_IMPORT } from './hono.ts';
 import { extractSpring, hasSpringController } from './spring.ts';
+import { extractNext, isNextProject } from './nextjs.ts';
 import { FRAMEWORKS, type AppSettings, type ExtractOptions, type Framework, type Route } from '../types.ts';
 
 const NODE_SOURCES = ['.js', '.mjs', '.cjs', '.ts', '.mts'];
@@ -11,7 +12,8 @@ const uses = (name: string): RegExp => new RegExp(`\\bfrom\\s+['"]${name}['"]|\\
 
 /**
  * 'nestjs' when a TypeScript source file declares a `@Controller`; 'fastify', 'hono' or 'express' when a source
- * file imports it, in that order; 'spring' when a Java or Kotlin file has a controller; otherwise 'express'.
+ * file imports it, in that order; 'nextjs' when package.json depends on `next` and the tree has a route handler
+ * or an API route; 'spring' when a Java or Kotlin file has a controller; otherwise 'express'.
  */
 export function detectFramework(dir: string): Framework {
   for (const file of sourceFiles(dir, ['.ts', '.mts'])) {
@@ -28,6 +30,7 @@ export function detectFramework(dir: string): Framework {
     seenExpress ||= express.test(text);
   }
   if (seenHono) return 'hono';
+  if (!seenExpress && isNextProject(dir)) return 'nextjs';
   if (!seenExpress && hasSpringController(dir)) return 'spring';
   return 'express';
 }
@@ -39,7 +42,7 @@ export interface ExtractResult {
   prefix: string;
   /**
    * What was read from the application instead of being given (a NestJS global prefix and versioning, a Spring
-   * context path), with notes on what is there and could not be read.
+   * context path, a Next.js basePath), with notes on what is there and could not be read.
    */
   app?: AppSettings;
 }
@@ -54,5 +57,6 @@ export function extractRoutes(
   if (fw === 'fastify') return { framework: fw, routes: extractFastifyRoutes(dir, { prefix }), prefix };
   if (fw === 'hono') return { framework: fw, ...extractHono(dir, { prefix }) };
   if (fw === 'spring') return { framework: fw, ...extractSpring(dir, { prefix }) };
+  if (fw === 'nextjs') return { framework: fw, ...extractNext(dir, { prefix }) };
   throw new Error(`unknown framework '${String(framework)}' (${FRAMEWORKS.join(', ')} or auto)`);
 }
