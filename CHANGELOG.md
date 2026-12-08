@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 release-please from the commit messages; what a release means for users is
 added by hand below its heading.
 
+## [0.9.0](https://github.com/vannt-dev/openapi-drift/compare/v0.8.0...v0.9.0) (2026-12-08)
+
+
+### Features
+
+* read the routes of Next.js App Router and Pages Router projects ([#49](https://github.com/vannt-dev/openapi-drift/issues/49)) ([7daae24](https://github.com/vannt-dev/openapi-drift/commit/7daae245d09e296a2624185df3edf2305a0f11be))
+
 ## [0.8.0](https://github.com/vannt-dev/openapi-drift/compare/v0.7.1...v0.8.0) (2026-12-07)
 
 
