@@ -267,10 +267,11 @@ function readBasePath(root: string, notes: AppNote[]): Found | undefined {
       const file = path.join(d, name);
       if (!fs.existsSync(file)) continue;
       const src = stripComments(readText(file));
-      const m = /\bbasePath\s*:\s*([^,\n}]+)/.exec(src);
+      // `basePath: '/docs'`, or `{ basePath }` with its value elsewhere
+      const m = /\bbasePath\s*:\s*([^,\n}]+)/.exec(src) ?? /[{,]\s*(basePath)\s*[,}]/.exec(src);
       if (!m) return undefined;
-      const line = lineOf(src, m.index);
-      const value = wholeLiteral(m[1] as string);
+      const line = lineOf(src, m.index + m[0].indexOf('basePath'));
+      const value = m[1] === 'basePath' ? undefined : wholeLiteral(m[1] as string);
       if (value === undefined) {
         notes.push({ file, line, message: 'basePath is not written as text, so it is not applied; pass --prefix' });
         return undefined;

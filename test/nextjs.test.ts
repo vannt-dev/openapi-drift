@@ -154,6 +154,17 @@ test('Next.js: App Router folders win over src, a basePath not written as text i
   assert.equal(found.app?.notes[0]?.line, 2);
   assert.match(found.app?.notes[0]?.message ?? '', /basePath.*not written as text.*--prefix/);
 
+  // a basePath given by name, its value elsewhere
+  const named = tree({
+    'package.json': NEXT_PACKAGE,
+    'next.config.js': "const basePath = '/x';\n\nmodule.exports = {\n  basePath,\n};\n",
+    'app/api/a/route.ts': GET,
+  });
+  const byName = extractNext(named);
+  assert.deepEqual(written(byName.routes), ['GET /api/a']);
+  assert.equal(byName.app?.notes[0]?.line, 4);
+  assert.match(byName.app?.notes[0]?.message ?? '', /basePath.*--prefix/);
+
   // a TypeScript config, and --source pointed at src
   const ts = tree({
     'package.json': NEXT_PACKAGE,

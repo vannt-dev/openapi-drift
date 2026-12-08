@@ -63,7 +63,10 @@ export interface ExcludedRoute {
   method?: HttpMethod;
 }
 
-/** A setting that is in the code and could not be read; the routes are as if it were not set. */
+/**
+ * A setting that is in the code and could not be read, the routes being as if it were not set; or something
+ * read that the routes alone do not say (a Next.js catch-all segment).
+ */
 export interface AppNote {
   file: string;
   line: number;

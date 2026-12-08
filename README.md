@@ -160,6 +160,7 @@ Status codes that differ (1, not a failure):
 - **Hono**: the same, with `c.req.query('page')`, `c.req.queries('tag')`, `const { page } = c.req.query()`, `c.status(201)` and a status given to the answer (`c.json(body, 201)`, `c.body(null, 204)`).
 - **Spring, query parameters**: `@RequestParam`, by `name`, `value` or the name of the parameter. The list is whole when every parameter of the handler says where it comes from (`@PathVariable`, `@RequestBody`, ...); an object the query is bound to, a `Pageable` or the request itself leaves it unknown.
 - **Spring, status**: `@ResponseStatus(HttpStatus.CREATED)`, otherwise 200. A handler that returns a `ResponseEntity` builds its own: the statuses its body is seen to build (`ResponseEntity.status(HttpStatus.CREATED)`, `.ok()`, `.notFound()`, `.noContent()`) are compared, and only what the document lacks is reported.
+- **Next.js**: nothing yet; route handlers and API routes are compared by method and path only.
 
 A status is described when the document has it by number, by range (`2XX`) or under `default`. These differences are notes: the exit code stays `0` unless `--strict` is given. Ignore patterns leave them out like the rest; a baseline does not hold them. `openapi-drift routes` shows what was read of each handler (`?page&sort -> 200`).
 

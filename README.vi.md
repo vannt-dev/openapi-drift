@@ -154,6 +154,7 @@ Status codes that differ (1, not a failure):
 - **Hono**: tương tự, với `c.req.query('page')`, `c.req.queries('tag')`, `const { page } = c.req.query()`, `c.status(201)` và mã trạng thái truyền cho câu trả lời (`c.json(body, 201)`, `c.body(null, 204)`).
 - **Spring, query parameter**: `@RequestParam`, theo `name`, `value` hoặc tên của tham số. Danh sách là đầy đủ khi mọi tham số của handler đều cho biết nó lấy từ đâu (`@PathVariable`, `@RequestBody`, ...); một object mà query được gán vào, một `Pageable` hay chính request thì không cho biết.
 - **Spring, mã trạng thái**: `@ResponseStatus(HttpStatus.CREATED)`, nếu không thì 200. Handler trả về `ResponseEntity` tự dựng mã của nó: những mã nhìn thấy trong thân hàm (`ResponseEntity.status(HttpStatus.CREATED)`, `.ok()`, `.notFound()`, `.noContent()`) được so sánh, và chỉ báo những gì tài liệu thiếu.
+- **Next.js**: chưa đọc; route handler và API route chỉ được so theo method và path.
 
 Một mã trạng thái được coi là đã mô tả khi tài liệu có nó theo số, theo khoảng (`2XX`) hoặc dưới `default`. Các khác biệt này là ghi chú: mã thoát vẫn là `0` trừ khi có `--strict`. Pattern bỏ qua loại chúng ra như các phần khác; baseline không chứa chúng. `openapi-drift routes` cho thấy những gì đọc được ở mỗi handler (`?page&sort -> 200`).
 
