@@ -39,8 +39,13 @@ export interface Operation {
   path: string;
   params: string[];
   operationId?: string;
-  /** The names of its `in: query` parameters, the path's included. */
+  /** The names of its `in: query` parameters, the path's included, and the fields of an `in: querystring` form. */
   query: string[];
+  /**
+   * Set when an OpenAPI 3.2 `in: querystring` parameter allows names the document does not list: the code
+   * reading another name is not drift then.
+   */
+  queryOpen?: boolean;
   /** The keys of its `responses`: `200`, `2XX`, `default`. */
   responses: string[];
 }
@@ -215,7 +220,7 @@ export interface OpenApiDocument {
   /** OpenAPI 3: where the API is; `variables` give the `default` of each `{name}` in the URL. */
   servers?: { url?: unknown; variables?: unknown }[];
   paths?: Record<string, PathItem | undefined>;
-  components?: { parameters?: Record<string, Parameter | undefined> };
+  components?: { parameters?: Record<string, Parameter | undefined>; schemas?: Record<string, unknown> };
   /** Swagger 2.0: the shared parameters (`#/parameters/limit`). */
   parameters?: Record<string, Parameter | undefined>;
   [key: string]: unknown;
@@ -249,4 +254,15 @@ export interface Parameter {
   in?: string;
   required?: boolean;
   $ref?: string;
+  /** OpenAPI 3: the media types of a parameter described by `content`; `in: querystring` always is. */
+  content?: unknown;
+}
+
+/** A JSON Schema as far as the fields of a query-string form are read from it. */
+export interface SchemaObject {
+  $ref?: string;
+  properties?: Record<string, unknown>;
+  additionalProperties?: unknown;
+  patternProperties?: unknown;
+  allOf?: unknown[];
 }

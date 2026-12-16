@@ -10,6 +10,7 @@ import {
   type OperationObject,
   type Parameter,
   type PathItem,
+  type SchemaObject,
 } from './types.ts';
 
 /**
@@ -350,13 +351,15 @@ export function operations(doc: OpenApiDocument): Operation[] {
     if (!item || typeof item !== 'object' || p.startsWith('x-')) continue;
     for (const { method, op } of itemOperations(item)) {
       if (!op || typeof op !== 'object') continue;
+      const query = queryParams(doc, item, op);
       const entry: Operation = {
         method,
         path: p,
         params: pathParams(p),
-        query: queryParams(doc, item, op),
+        query: query.names,
         responses: op.responses && typeof op.responses === 'object' ? Object.keys(op.responses) : [],
       };
+      if (query.open) entry.queryOpen = true;
       if (typeof op.operationId === 'string') entry.operationId = op.operationId;
       out.push(entry);
     }
@@ -364,15 +367,60 @@ export function operations(doc: OpenApiDocument): Operation[] {
   return out;
 }
 
-/** The names of an operation's `in: query` parameters: the path's, then its own; references are followed. */
-function queryParams(doc: OpenApiDocument, item: PathItem, op: OperationObject): string[] {
+/**
+ * The names of an operation's `in: query` parameters: the path's, then its own; references are followed.
+ * OpenAPI 3.2 `in: querystring` describes the whole query string as one value: the fields of its
+ * `application/x-www-form-urlencoded` schema are the names. `open` says the names cannot all be listed:
+ * another media type, a schema without fields, or one that allows fields of any name.
+ */
+function queryParams(doc: OpenApiDocument, item: PathItem, op: OperationObject): { names: string[]; open: boolean } {
   const names: string[] = [];
+  let open = false;
+  const add = (name: string): void => {
+    if (!names.includes(name)) names.push(name);
+  };
   const all = [...(Array.isArray(item.parameters) ? item.parameters : []), ...(Array.isArray(op.parameters) ? op.parameters : [])];
   for (const given of all) {
     const p = parameter(doc, given);
-    if (p?.in === 'query' && typeof p.name === 'string' && !names.includes(p.name)) names.push(p.name);
+    if (p?.in === 'query' && typeof p.name === 'string') add(p.name);
+    if (p?.in === 'querystring') {
+      const form = formFields(doc, p.content);
+      if (!form || form.open) open = true;
+      for (const name of form?.names ?? []) add(name);
+    }
   }
-  return names;
+  return { names, open };
+}
+
+/** The fields of a query string sent as a form, from the schema of its `content`; undefined for any other media type. */
+function formFields(doc: OpenApiDocument, content: unknown): { names: string[]; open: boolean } | undefined {
+  if (!content || typeof content !== 'object') return undefined;
+  const media = Object.entries(content as Record<string, unknown>).find(([type]) =>
+    type.toLowerCase().startsWith('application/x-www-form-urlencoded')
+  )?.[1];
+  if (!media || typeof media !== 'object') return undefined;
+  const names: string[] = [];
+  let open = false;
+  const walk = (given: unknown, depth: number): void => {
+    const s = schema(doc, given, depth);
+    if (!s) return;
+    if (s.properties && typeof s.properties === 'object') names.push(...Object.keys(s.properties).filter((n) => !names.includes(n)));
+    if (s.additionalProperties || s.patternProperties) open = true;
+    if (Array.isArray(s.allOf)) for (const part of s.allOf) walk(part, depth + 1);
+  };
+  walk((media as { schema?: unknown }).schema, 0);
+  return { names, open: open || names.length === 0 };
+}
+
+/** A schema, or the one under `#/components/schemas` it refers to. */
+function schema(doc: OpenApiDocument, s: unknown, depth = 0): SchemaObject | undefined {
+  if (!s || typeof s !== 'object' || depth > 8) return undefined;
+  const ref = (s as SchemaObject).$ref;
+  if (typeof ref !== 'string') return s;
+  const m = /^#\/components\/schemas\/(.+)$/.exec(ref);
+  if (!m) return undefined;
+  const name = (m[1] as string).replace(/~1/g, '/').replace(/~0/g, '~');
+  return schema(doc, doc.components?.schemas?.[name], depth + 1);
 }
 
 /** A parameter, or the shared one it refers to: `#/components/parameters/x` (OpenAPI 3), `#/parameters/x` (Swagger 2.0). */

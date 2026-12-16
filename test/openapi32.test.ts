@@ -226,3 +226,83 @@ export class FilesController {
   });
   assert.deepEqual(extractNestRoutes(path.join(dir, 'src')).map(key).sort(), ['COPY /files/{id}', 'GET /api/files/{id}']);
 });
+
+const QUERYSTRING = `openapi: 3.2.0
+info: {title: t, version: '1'}
+paths:
+  /search:
+    get:
+      parameters:
+        - name: filter
+          in: querystring
+          content:
+            application/x-www-form-urlencoded:
+              schema: {$ref: '#/components/schemas/Filter'}
+      responses: {'200': {description: ok}}
+  /logs:
+    get:
+      parameters:
+        - name: selector
+          in: querystring
+          content:
+            application/jsonpath:
+              schema: {type: string}
+      responses: {'200': {description: ok}}
+  /open:
+    get:
+      parameters:
+        - name: rest
+          in: querystring
+          content:
+            application/x-www-form-urlencoded:
+              schema:
+                type: object
+                properties: {page: {type: integer}}
+                additionalProperties: {type: string}
+      responses: {'200': {description: ok}}
+components:
+  schemas:
+    Filter:
+      allOf:
+        - type: object
+          properties: {q: {type: string}}
+        - properties: {page: {type: integer}, size: {type: integer}}
+`;
+
+test('OpenAPI 3.2: the fields of an in: querystring form are the query parameters of the operation', () => {
+  const dir = tree({ 'openapi.yaml': QUERYSTRING });
+  const doc = loadSpec(path.join(dir, 'openapi.yaml'));
+  assert.deepEqual(lintOpenApi(doc), []);
+  const ops = operations(doc);
+  assert.deepEqual(ops[0]?.query, ['q', 'page', 'size']);
+  // a query string the document cannot list names for is open: any name the code reads is described
+  assert.deepEqual([ops[1]?.query, ops[1]?.queryOpen], [[], true]);
+  assert.deepEqual([ops[2]?.query, ops[2]?.queryOpen], [['page'], true]);
+  assert.equal(ops[0]?.queryOpen, undefined);
+});
+
+test('OpenAPI 3.2: check --strict reports no query drift for names an in: querystring describes', () => {
+  const dir = tree({
+    'openapi.yaml': QUERYSTRING,
+    'src/app.js': `const express = require('express');
+const app = express();
+app.get('/search', (req, res) => res.json([req.query.q, req.query.page, req.query.size]));
+app.get('/logs', (req, res) => res.json(req.query.anything));
+app.get('/open', (req, res) => res.json([req.query.page, req.query.extra]));
+`,
+  });
+  const args = ['check', '--spec', 'openapi.yaml', '--source', 'src', '--strict'];
+  const ok = cli(args, dir);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.doesNotMatch(ok.stdout, /Query parameters that differ/);
+
+  // a name the form does not have is still drift
+  fs.writeFileSync(
+    path.join(dir, 'src/app.js'),
+    "const app = require('express')();\napp.get('/search', (req, res) => res.json(req.query.sort));\n" +
+      "app.get('/logs', (req, res) => res.json([]));\napp.get('/open', (req, res) => res.json([]));\n"
+  );
+  const drift = cli(args, dir);
+  assert.equal(drift.status, 1, drift.stdout + drift.stderr);
+  assert.match(drift.stdout, /GET {5}\/search: in the code only: sort/);
+});

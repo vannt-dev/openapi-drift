@@ -65,7 +65,7 @@ export function compare(doc: OpenApiDocument, routes: Route[], { prefix = '' }: 
     const at = { method: op.method, path: op.full, file: r.file, line: r.line };
     if (r.query) {
       const read = r.query.names;
-      const codeOnly = read.filter((n) => !op.query.includes(n));
+      const codeOnly = op.queryOpen ? [] : read.filter((n) => !op.query.includes(n));
       const specOnly = r.query.complete ? op.query.filter((n) => !read.includes(n)) : [];
       if (codeOnly.length || specOnly.length)
         queryMismatch.push({ method: at.method, path: at.path, codeOnly, specOnly, file: at.file, line: at.line });
