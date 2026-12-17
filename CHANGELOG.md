@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 release-please from the commit messages; what a release means for users is
 added by hand below its heading.
 
+## [0.10.0](https://github.com/vannt-dev/openapi-drift/compare/v0.9.0...v0.10.0) (2026-12-16)
+
+
+### Features
+
+* read OpenAPI 3.2 in: querystring parameters as the query of an operation ([#53](https://github.com/vannt-dev/openapi-drift/issues/53)) ([057bb9a](https://github.com/vannt-dev/openapi-drift/commit/057bb9ad6d0e0d822b67080f264d4e2835ce7635))
+
 ## [0.9.0](https://github.com/vannt-dev/openapi-drift/compare/v0.8.0...v0.9.0) (2026-12-08)
 
 
